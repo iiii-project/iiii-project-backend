@@ -60,6 +60,17 @@ def test_chat_get_returns_content_for_owner():
 
 
 @pytest.mark.django_db
+def test_chat_get_uses_three_queries(django_assert_num_queries):
+    owner, session = _completed_owned_session("story003-query-count")
+    client = APIClient()
+    client.force_authenticate(owner)
+    with django_assert_num_queries(3):
+        response = client.get(f"/api/v1/divinations/{session.session_uuid}/chat/")
+    assert response.status_code == 200
+    assert response.json()["data"]["remaining_messages"] == 5
+
+
+@pytest.mark.django_db
 def test_chat_get_rejects_authenticated_non_owner():
     _, session = _completed_owned_session("story003-owner-3")
     stranger = User.objects.create_user(username="story003-stranger", password="A-strong-password-1")

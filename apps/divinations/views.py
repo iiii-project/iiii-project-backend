@@ -6,12 +6,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.ai_service.services import (
+    almanac_guidance,
     chat_about_session,
     interpret_session,
     list_session_messages,
     prewarm_interpretation,
     remaining_chat_messages,
 )
+from config.exceptions import DomainError
 from config.utils import ok
 
 from .models import DivinationSession
@@ -21,6 +23,7 @@ from .serializers import (
     DivinationCreateSerializer,
     DivinationSessionSerializer,
     InterpretRequestSerializer,
+    AlmanacGuidanceSerializer,
 )
 from .services import cast_blocks, complete_prayer, create_session, draw_fortune
 
@@ -144,14 +147,14 @@ class ChatView(APIView):
         return [AllowAny()]
 
     def get(self, request, session_id):
-        owns_session = DivinationSession.objects.filter(session_uuid=session_id, user=request.user).exists()
-        if not owns_session:
+        session = DivinationSession.objects.filter(session_uuid=session_id, user=request.user).first()
+        if session is None:
             # Same status and body whether session_id belongs to someone else or
             # doesn't exist at all, so a non-owner request can't be used to probe
             # which session IDs are valid.
             raise NotFound("找不到這次求籤紀錄")
         return Response(
-            ok({"messages": list_session_messages(session_id), "remaining_messages": remaining_chat_messages(session_id)})
+            ok({"messages": list_session_messages(session_id, session=session), "remaining_messages": remaining_chat_messages(session_id, session=session)})
         )
 
     def post(self, request, session_id):
@@ -168,3 +171,15 @@ class ChatView(APIView):
                 }
             )
         )
+
+
+class AlmanacGuidanceView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request, session_id):
+        session = DivinationDetailView().get_object(request, session_id)
+        serializer = AlmanacGuidanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if session.status != "completed" or not session.ai_interpretation or not session.fortune_id:
+            raise DomainError("INVALID_SESSION_STATE", "解籤完成後才能查詢擇日", 409)
+        return Response(ok(almanac_guidance(session, **serializer.validated_data)))

@@ -8,6 +8,7 @@ from .views import (
     DivinationListCreateView,
     DrawFortuneView,
     InterpretView,
+    AlmanacGuidanceView,
     PrayerCompleteView,
 )
 
@@ -18,6 +19,7 @@ urlpatterns = [
     path("divinations/<uuid:session_id>/draw/", DrawFortuneView.as_view(), name="draw-fortune"),
     path("divinations/<uuid:session_id>/blocks/", BlockCastView.as_view(), name="cast-blocks"),
     path("divinations/<uuid:session_id>/interpret/", InterpretView.as_view(), name="interpret"),
+    path("divinations/<uuid:session_id>/almanac-guidance/", AlmanacGuidanceView.as_view(), name="almanac-guidance"),
     path("divinations/<uuid:session_id>/chat/", ChatView.as_view(), name="chat"),
     path("divinations/<uuid:session_id>/claim/", ClaimView.as_view(), name="claim-session"),
 ]

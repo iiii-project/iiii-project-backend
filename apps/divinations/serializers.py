@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.fortunes.models import FortuneSet
@@ -120,3 +121,19 @@ class BlockCastSerializer(serializers.ModelSerializer):
 
 class ChatSerializer(serializers.Serializer):
     message = serializers.CharField(min_length=1, max_length=250)
+
+
+class AlmanacGuidanceSerializer(serializers.Serializer):
+    question = serializers.CharField(min_length=2, max_length=300)
+    start_date = serializers.DateField(input_formats=["%Y-%m-%d"])
+    end_date = serializers.DateField(input_formats=["%Y-%m-%d"])
+
+    def validate(self, attrs):
+        start, end = attrs["start_date"], attrs["end_date"]
+        if start < timezone.localdate():
+            raise serializers.ValidationError({"start_date": "不可選擇過去日期"})
+        if end < start:
+            raise serializers.ValidationError({"end_date": "結束日期不可早於開始日期"})
+        if (end - start).days + 1 > 90:
+            raise serializers.ValidationError({"end_date": "日期範圍最多 90 天"})
+        return attrs

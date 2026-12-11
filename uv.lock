@@ -25,6 +25,7 @@ dependencies = [
     { name = "httpx" },
     { name = "langdetect" },
     { name = "loguru" },
+    { name = "lunar-python" },
     { name = "numpy" },
     { name = "onnxruntime" },
     { name = "openai" },
@@ -61,6 +62,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "langdetect", specifier = ">=1.0.9" },
     { name = "loguru", specifier = ">=0.7.2" },
+    { name = "lunar-python", specifier = "==1.4.9" },
     { name = "numpy", specifier = ">=1.26,<2" },
     { name = "onnxruntime", specifier = ">=1.20.1" },
     { name = "openai", specifier = ">=1.57" },
@@ -1276,6 +1278,12 @@ sdist = { url = "https://files.pythonhosted.org/packages/3a/05/a1dae3dffd1116099
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0c/29/0348de65b8cc732daa3e33e67806420b2ae89bdce2b04af740289c5c6c8c/loguru-0.7.3-py3-none-any.whl", hash = "sha256:31a33c10c8e1e10422bfd431aeb5d351c7cf7fa671e3c4df004162264b28220c", size = 61595, upload-time = "2024-12-06T11:20:54.538Z" },
 ]
+
+[[package]]
+name = "lunar-python"
+version = "1.4.9"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/90/35031dd219c3e3a1d8ca4e158c03eda31a89ccef024e884066ffb9b27856/lunar_python-1.4.9.tar.gz", hash = "sha256:9ef9944345f0f6f20aa9ab5a5a57fd26aa04d63290c6a928ee53af020f94a4c0", size = 108552, upload-time = "2026-11-05T12:11:21.916Z" }
 
 [[package]]
 name = "markdown-it-py"
