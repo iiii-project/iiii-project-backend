@@ -243,6 +243,55 @@ def test_detect_almanac_topics_ignores_unrelated_questions():
     assert [topic["topic"] for topic in detect_almanac_topics("想問開店的好日子")] == ["開市開業"]
 
 
+@pytest.mark.parametrize(
+    "question,topic",
+    [
+        ("我想搬個新家", "搬家入宅"),
+        ("最近打算搬去新的地方住", "搬家入宅"),
+        ("想跟女友結個婚", "結婚嫁娶"),
+        ("準備開一間小店", "開市開業"),
+        ("想把店重新開起來", "開市開業"),
+        ("打算買一間房子", "簽約交易"),
+        ("想去國外走走", "出行遠行"),
+        ("下週要動個手術", "求醫治病"),
+        ("想找時間剪個頭髮", "理髮整容"),
+        ("想找日子祭拜祖先", "祭祀祈福"),
+    ],
+)
+def test_detect_almanac_topics_matches_colloquial_phrasings(question, topic):
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+
+    assert topic in [item["topic"] for item in detect_almanac_topics(question)]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "我跟他的感情會順利嗎",
+        "考試能不能上榜",
+        "換工作好嗎",
+        "想知道財運",
+        "家人關係要如何改善",
+        "想問和主管的相處",
+    ],
+)
+def test_detect_almanac_topics_rejects_unrelated_phrasings(question):
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+
+    assert detect_almanac_topics(question) == []
+
+
+def test_detect_almanac_topics_reports_match_score_and_order():
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+
+    topics = detect_almanac_topics("開店前要先搬個新家")
+    names = [item["topic"] for item in topics]
+    assert set(names) == {"開市開業", "搬家入宅"}
+    assert names[0] == "開市開業"
+    assert topics[0]["score"] == 1.0
+    assert topics[1]["score"] == 0.85
+
+
 @pytest.mark.django_db
 def test_llm_response_wrapped_in_code_fence_is_accepted(completed_session, monkeypatch):
     start = timezone.localdate() + timedelta(days=1)
