@@ -8,11 +8,13 @@ from .views import (
     DivinationListCreateView,
     DrawFortuneView,
     InterpretView,
+    AlmanacCalendarView,
     AlmanacGuidanceView,
     PrayerCompleteView,
 )
 
 urlpatterns = [
+    path("almanac/", AlmanacCalendarView.as_view(), name="almanac-calendar"),
     path("divinations/", DivinationListCreateView.as_view(), name="divination-list-create"),
     path("divinations/<uuid:session_id>/", DivinationDetailView.as_view(), name="divination-detail"),
     path("divinations/<uuid:session_id>/prayer-complete/", PrayerCompleteView.as_view(), name="prayer-complete"),

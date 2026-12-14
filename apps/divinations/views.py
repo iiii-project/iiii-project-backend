@@ -178,6 +178,22 @@ class ChatView(APIView):
         )
 
 
+class AlmanacCalendarView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        serializer = AlmanacCalendarSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        start = serializer.validated_data["start_date"]
+        end = start + timedelta(days=serializer.validated_data["days"] - 1)
+        return Response(ok({
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "almanac_source": "lunar-python 1.4.9",
+            "almanac_days": almanac_calendar(start, end),
+        }))
+
+
 class AlmanacGuidanceView(APIView):
     permission_classes = [AllowAny]
 
