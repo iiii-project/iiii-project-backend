@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -6,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.ai_service.services import (
+    almanac_calendar,
     almanac_guidance,
     chat_about_session,
     interpret_session,
@@ -13,11 +16,13 @@ from apps.ai_service.services import (
     prewarm_interpretation,
     remaining_chat_messages,
 )
+from apps.ai_service.almanac_terms import detect_almanac_topics
 from config.exceptions import DomainError
 from config.utils import ok
 
 from .models import DivinationSession
 from .serializers import (
+    AlmanacCalendarSerializer,
     BlockCastSerializer,
     ChatSerializer,
     DivinationCreateSerializer,
@@ -176,10 +181,29 @@ class ChatView(APIView):
 class AlmanacGuidanceView(APIView):
     permission_classes = [AllowAny]
 
+    def get(self, request, session_id):
+        """農民曆本體與關鍵字偵測結果：不呼叫 LLM，前端一進頁面就能顯示。"""
+        session = DivinationDetailView().get_object(request, session_id)
+        serializer = AlmanacCalendarSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        start = serializer.validated_data["start_date"]
+        end = start + timedelta(days=serializer.validated_data["days"] - 1)
+        topics = detect_almanac_topics(session.question)
+        return Response(ok({
+            "question": session.question,
+            "start_date": start.isoformat(),
+            "end_date": end.isoformat(),
+            "almanac_source": "lunar-python 1.4.9",
+            "almanac_days": almanac_calendar(start, end),
+            "matched_topics": topics,
+        }))
+
     def post(self, request, session_id):
         session = DivinationDetailView().get_object(request, session_id)
         serializer = AlmanacGuidanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         if session.status != "completed" or not session.ai_interpretation or not session.fortune_id:
             raise DomainError("INVALID_SESSION_STATE", "解籤完成後才能查詢擇日", 409)
-        return Response(ok(almanac_guidance(session, **serializer.validated_data)))
+        payload = dict(serializer.validated_data)
+        payload.setdefault("question", session.question)
+        return Response(ok(almanac_guidance(session, **payload)))

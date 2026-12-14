@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -124,11 +126,16 @@ class ChatSerializer(serializers.Serializer):
 
 
 class AlmanacGuidanceSerializer(serializers.Serializer):
-    question = serializers.CharField(min_length=2, max_length=300)
-    start_date = serializers.DateField(input_formats=["%Y-%m-%d"])
-    end_date = serializers.DateField(input_formats=["%Y-%m-%d"])
+    # 三個欄位都可以省略：省略時沿用這次求籤的問題，並以今天起算的 90 天為範圍，
+    # 讓前端在偵測到問事內容屬於農民曆事項時可以直接自動擇日。
+    question = serializers.CharField(min_length=2, max_length=300, required=False)
+    start_date = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
+    end_date = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
 
     def validate(self, attrs):
+        today = timezone.localdate()
+        attrs.setdefault("start_date", today)
+        attrs.setdefault("end_date", attrs["start_date"] + timedelta(days=89))
         start, end = attrs["start_date"], attrs["end_date"]
         if start < timezone.localdate():
             raise serializers.ValidationError({"start_date": "不可選擇過去日期"})
@@ -136,4 +143,13 @@ class AlmanacGuidanceSerializer(serializers.Serializer):
             raise serializers.ValidationError({"end_date": "結束日期不可早於開始日期"})
         if (end - start).days + 1 > 90:
             raise serializers.ValidationError({"end_date": "日期範圍最多 90 天"})
+        return attrs
+
+
+class AlmanacCalendarSerializer(serializers.Serializer):
+    start_date = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
+    days = serializers.IntegerField(min_value=1, max_value=90, required=False, default=90)
+
+    def validate(self, attrs):
+        attrs.setdefault("start_date", timezone.localdate())
         return attrs

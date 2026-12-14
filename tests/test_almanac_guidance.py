@@ -30,7 +30,7 @@ def request_url(session):
     return f"/api/v1/divinations/{session.session_uuid}/almanac-guidance/"
 
 
-def payload(start=None, end=None, question="我想詢問搬家日期"):
+def payload(start=None, end=None, question="我想詢問這件事的時機"):
     start = start or timezone.localdate() + timedelta(days=1)
     end = end or start + timedelta(days=2)
     return {"question": question, "start_date": start.isoformat(), "end_date": end.isoformat()}
@@ -58,7 +58,7 @@ def test_almanac_guidance_returns_calendar_data_and_valid_llm_recommendations(co
     assert data["recommendations"][0]["date"] == start.isoformat()
     prompt = json.loads(calls[0][1]["content"])
     assert prompt["original_question"] == completed_session.question
-    assert prompt["new_question"] == "我想詢問搬家日期"
+    assert prompt["new_question"] == "我想詢問這件事的時機"
     assert prompt["fortune"]["interpretation"] == completed_session.ai_interpretation
     assert prompt["calendar_days"][0]["yi"] == data["almanac_days"][0]["yi"]
 
@@ -139,10 +139,116 @@ def test_overlapping_calendar_days_are_cached_without_sharing_mutable_results(co
     _almanac_day.cache_clear()
     monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: '{"summary":"參考", "recommendations":[]}')
     start = timezone.localdate() + timedelta(days=1)
-    first = almanac_guidance(completed_session, "搬家", start, start + timedelta(days=2))
+    first = almanac_guidance(completed_session, "這件事", start, start + timedelta(days=2))
     expected = first["almanac_days"][1]["yi"][:]
     first["almanac_days"][1]["yi"].append("不應保留")
-    second = almanac_guidance(completed_session, "搬家", start + timedelta(days=1), start + timedelta(days=3))
+    second = almanac_guidance(completed_session, "這件事", start + timedelta(days=1), start + timedelta(days=3))
     assert second["almanac_days"][0]["yi"] == expected
     assert _almanac_day.cache_info().hits == 2
     assert _almanac_day.cache_info().misses == 4
+
+
+@pytest.mark.django_db
+def test_detected_topic_only_sends_matching_candidate_days_to_llm(completed_session, monkeypatch):
+    """問事命中農民曆事項時，只有「宜」包含該事項的日子會送進 LLM。"""
+    from apps.ai_service.services import almanac_calendar
+
+    start = timezone.localdate() + timedelta(days=1)
+    end = start + timedelta(days=59)
+    days = almanac_calendar(start, end)
+    movable = [day for day in days if "入宅" in day["yi"] and "入宅" not in day["ji"]]
+    assert movable, "測試區間內需要至少一個宜入宅的日子"
+    calls = []
+
+    def fake_chat(messages):
+        calls.append(messages)
+        return json.dumps({"summary": "可選這天。", "recommendations": [{"date": movable[0]["date"], "reason": "宜入宅。"}]}, ensure_ascii=False)
+
+    monkeypatch.setattr("apps.ai_service.services._chat", fake_chat)
+    response = APIClient().post(
+        request_url(completed_session),
+        payload(start, end, question="請問什麼時候適合搬家"),
+        format="json",
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert [topic["topic"] for topic in data["matched_topics"]] == ["搬家入宅"]
+    assert len(data["almanac_days"]) == 60
+    assert data["recommendations"][0]["date"] == movable[0]["date"]
+    prompt = json.loads(calls[0][1]["content"])
+    assert prompt["matched_almanac_terms"] == ["入宅", "移徙", "搬移"]
+    sent_dates = {day["date"] for day in prompt["calendar_days"]}
+    assert sent_dates <= {day["date"] for day in days}
+    assert all(
+        any(term in day["yi"] for term in ["入宅", "移徙", "搬移"])
+        for day in prompt["calendar_days"]
+    )
+
+
+@pytest.mark.django_db
+def test_detected_topic_without_matching_days_skips_llm(completed_session, monkeypatch):
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: pytest.fail("LLM should not be called"))
+    monkeypatch.setattr("apps.ai_service.services._candidate_days", lambda days, terms: [])
+    response = APIClient().post(
+        request_url(completed_session),
+        payload(question="請問什麼時候適合搬家"),
+        format="json",
+    )
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["recommendations"] == []
+    assert "搬家入宅" in data["summary"]
+
+
+@pytest.mark.django_db
+def test_guidance_defaults_to_session_question_and_next_90_days(completed_session, monkeypatch):
+    completed_session.question = "最近想搬家，不知道何時合適"
+    completed_session.save(update_fields=["question"])
+    monkeypatch.setattr(
+        "apps.ai_service.services._chat",
+        lambda messages: json.dumps({"summary": "可參考。", "recommendations": []}),
+    )
+    response = APIClient().post(request_url(completed_session), {}, format="json")
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    today = timezone.localdate()
+    assert data["question"] == completed_session.question
+    assert data["start_date"] == today.isoformat()
+    assert data["end_date"] == (today + timedelta(days=89)).isoformat()
+    assert len(data["almanac_days"]) == 90
+    assert [topic["topic"] for topic in data["matched_topics"]] == ["搬家入宅"]
+
+
+@pytest.mark.django_db
+def test_calendar_endpoint_returns_almanac_without_calling_llm(completed_session, monkeypatch):
+    completed_session.question = "想問搬家的事"
+    completed_session.save(update_fields=["question"])
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: pytest.fail("LLM should not be called"))
+    response = APIClient().get(request_url(completed_session), {"days": 30})
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert len(data["almanac_days"]) == 30
+    assert data["almanac_days"][0]["lunar_date"]
+    assert [topic["topic"] for topic in data["matched_topics"]] == ["搬家入宅"]
+
+
+def test_detect_almanac_topics_ignores_unrelated_questions():
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+
+    assert detect_almanac_topics("今年的工作運勢如何") == []
+    assert [topic["topic"] for topic in detect_almanac_topics("想問開店的好日子")] == ["開市開業"]
+
+
+@pytest.mark.django_db
+def test_llm_response_wrapped_in_code_fence_is_accepted(completed_session, monkeypatch):
+    start = timezone.localdate() + timedelta(days=1)
+    fenced = "```json\n" + json.dumps({"summary": "可選這天。", "recommendations": [{"date": start.isoformat(), "reason": "宜。"}]}, ensure_ascii=False) + "\n```"
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: fenced)
+    response = APIClient().post(request_url(completed_session), payload(start, start + timedelta(days=2)), format="json")
+
+    assert response.status_code == 200
+    assert response.json()["data"]["recommendations"][0]["date"] == start.isoformat()
