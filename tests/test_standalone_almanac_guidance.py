@@ -34,6 +34,8 @@ def test_standalone_guidance_fuzzy_match_and_default_dates(monkeypatch):
     assert "fortune" not in context and "original_question" not in context
     assert all(any(term in day["yi"] for term in context["matched_almanac_terms"]) and not any(term in day["ji"] for term in context["matched_almanac_terms"]) for day in context["calendar_days"])
     assert data["recommendations"][0]["date"] in {day["date"] for day in context["calendar_days"]}
+    assert data["recommendations"][0]["date"] in data["answer"]
+    assert data["recommendations"][0]["reason"] in data["answer"]
     assert DivinationSession.objects.count() == before
 
 
@@ -51,6 +53,7 @@ def test_standalone_unknown_topic_skips_llm(monkeypatch):
     data = response.json()["data"]
     assert data["matched_topics"] == [] and data["recommendations"] == []
     assert "搬家" in data["summary"]
+    assert data["answer"] == data["summary"]
 
 
 @pytest.mark.django_db

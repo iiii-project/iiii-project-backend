@@ -56,6 +56,7 @@ def test_almanac_guidance_returns_calendar_data_and_valid_llm_recommendations(co
     assert data["almanac_days"][0]["yi"]
     assert data["almanac_source"] == "lunar-python 1.4.9"
     assert data["recommendations"][0]["date"] == start.isoformat()
+    assert start.isoformat() in data["answer"] and "宜入宅" in data["answer"]
     prompt = json.loads(calls[0][1]["content"])
     assert prompt["original_question"] == completed_session.question
     assert prompt["new_question"] == "我想詢問這件事的時機"
