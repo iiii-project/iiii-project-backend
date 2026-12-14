@@ -5,6 +5,8 @@ import pytest
 from apps.ai_service.models import AIMessage
 from apps.ai_service.services import (
     _chat,
+    _interpret_user_prompt,
+    _system_prompt,
     chat_about_session,
     interpret_session,
     list_session_messages,
@@ -24,6 +26,21 @@ class FakeResponse:
 
     def json(self):
         return {"choices": [{"message": {"content": self.content}}], "usage": {"total_tokens": 3}}
+
+
+@pytest.mark.parametrize("template", ["", "請以籤系文化背景解籤。"])
+def test_interpretation_prompts_request_detailed_grounded_reading(template):
+    fortune = Fortune(number=1, title="籤名", ganzhi="甲子", poem="籤詩", translation="白話", story="典故", general_meaning="一般意義", career_meaning="工作意義")
+    session = DivinationSession(fortune_set=FortuneSet(name="籤系", prompt_template=template), fortune=fortune, question="工作如何？", category="career")
+    system = _system_prompt(session)
+    user = _interpret_user_prompt(session)
+    assert "650 至 900" in system
+    assert "不捏造典故" in system
+    assert "逐句" in system and "逐句" in user
+    assert "工作如何？" in user and "工作意義" in user
+    assert "300 字" not in system and "300 字" not in user
+    if template:
+        assert template in system
 
 
 class FakeSpan:
