@@ -29,6 +29,7 @@ from .serializers import (
     DivinationSessionSerializer,
     InterpretRequestSerializer,
     AlmanacGuidanceSerializer,
+    StandaloneAlmanacGuidanceSerializer,
 )
 from .services import cast_blocks, complete_prayer, create_session, draw_fortune
 
@@ -192,6 +193,15 @@ class AlmanacCalendarView(APIView):
             "almanac_source": "lunar-python 1.4.9",
             "almanac_days": almanac_calendar(start, end),
         }))
+
+
+class StandaloneAlmanacGuidanceView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = StandaloneAlmanacGuidanceSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(ok(almanac_guidance(None, **serializer.validated_data)))
 
 
 class AlmanacGuidanceView(APIView):

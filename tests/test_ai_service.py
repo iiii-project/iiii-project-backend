@@ -39,6 +39,9 @@ def test_interpretation_prompts_request_detailed_grounded_reading(template):
     assert "逐句" in system and "逐句" in user
     assert "工作如何？" in user and "工作意義" in user
     assert "300 字" not in system and "300 字" not in user
+    assert "不要加入文化體驗或僅供參考的免責提醒" in system
+    assert "## 文化體驗提醒" not in user
+    assert "回覆時請提醒使用者本內容僅供文化體驗" not in system
     if template:
         assert template in system
 

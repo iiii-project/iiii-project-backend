@@ -146,6 +146,10 @@ class AlmanacGuidanceSerializer(serializers.Serializer):
         return attrs
 
 
+class StandaloneAlmanacGuidanceSerializer(AlmanacGuidanceSerializer):
+    question = serializers.CharField(min_length=2, max_length=300)
+
+
 class AlmanacCalendarSerializer(serializers.Serializer):
     start_date = serializers.DateField(input_formats=["%Y-%m-%d"], required=False)
     days = serializers.IntegerField(min_value=1, max_value=90, required=False, default=90)
