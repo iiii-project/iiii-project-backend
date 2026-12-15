@@ -38,6 +38,9 @@ def test_interpretation_prompts_request_detailed_grounded_reading(template):
     assert "不捏造典故" in system
     assert "逐句" in system and "逐句" in user
     assert "工作如何？" in user and "工作意義" in user
+    assert "籤詩整體含意只需簡短帶過" in system
+    assert "## 籤詩與問題的關聯" in user and "## 解籤指引" in user
+    assert "## 籤詩整體含義" not in user and "## 當前情況分析" not in user and "## 應注意事項" not in user
     assert "300 字" not in system and "300 字" not in user
     assert "不要加入文化體驗或僅供參考的免責提醒" in system
     assert "## 文化體驗提醒" not in user
