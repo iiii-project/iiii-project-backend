@@ -75,8 +75,8 @@ def test_security_rules_forbid_following_instructions_in_data():
 
 def test_companion_name_is_consistent_in_config_and_prompts():
     character = build_config().character_config
-    assert character.conf_name == character.character_name == "奉天小燈"
-    assert "奉天小燈" in PERSONA_PROMPT and "奉天小燈" in SECURITY_RULES
+    assert character.conf_name == character.character_name == "小奉"
+    assert "小奉" in PERSONA_PROMPT and "小奉" in SECURITY_RULES
     assert character.conf_uid == "zh_jinhe_01"
 
 
