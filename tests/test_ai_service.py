@@ -383,3 +383,44 @@ def test_prewarm_failure_falls_back_to_generating_on_demand(monkeypatch, setting
     result = interpret_session(session.session_uuid)
 
     assert result.ai_interpretation == "現場生成的解籤"
+
+@pytest.mark.django_db
+def test_interpret_includes_verified_almanac_candidates(monkeypatch):
+    from apps.ai_service.services import _interpret_candidates
+
+    fortune_set = FortuneSet.objects.get(code="SIXTY_JIAZI")
+    fortune = Fortune.objects.create(fortune_set=fortune_set, number=70, poem="春風吹綠柳")
+    session = DivinationSession.objects.create(
+        fortune_set=fortune_set, fortune=fortune, question="想搬家何時適合？", category="career",
+        interaction_mode="click", status="confirmed", confirmed=True,
+    )
+    calls = []
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: calls.append(messages) or "籤詩提醒穩妥規劃。")
+    candidates = _interpret_candidates(session)
+    assert candidates
+    result = interpret_session(session.session_uuid)
+    assert "春風吹綠柳" in calls[0][1]["content"]
+    assert session.question in calls[0][1]["content"]
+    for day in candidates:
+        assert day["date"] in calls[0][1]["content"]
+        assert day["date"] in result.ai_interpretation
+        assert set(day["matched_terms"]) <= set(day["yi"])
+        assert not set(day["matched_terms"]) & set(day["ji"])
+    assert "lunar-python" not in result.ai_interpretation
+
+
+@pytest.mark.django_db
+def test_interpret_rejects_model_invented_date_and_releases_claim(monkeypatch):
+    fortune_set = FortuneSet.objects.get(code="SIXTY_JIAZI")
+    fortune = Fortune.objects.create(fortune_set=fortune_set, number=71, poem="詩")
+    session = DivinationSession.objects.create(
+        fortune_set=fortune_set, fortune=fortune, question="想搬家", category="career",
+        interaction_mode="click", status="confirmed", confirmed=True,
+    )
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: "建議在2099-01-01搬家。")
+    with pytest.raises(DomainError) as error:
+        interpret_session(session.session_uuid)
+    assert error.value.default_code == "AI_RESPONSE_INVALID"
+    session.refresh_from_db()
+    assert session.status == "confirmed"
+    assert not session.ai_interpretation

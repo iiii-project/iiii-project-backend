@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import threading
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -221,8 +222,18 @@ def _system_prompt(session: DivinationSession) -> str:
     )
 
 
+def _interpret_candidates(session: DivinationSession) -> list[dict]:
+    terms = topic_terms(detect_almanac_topics(session.question))
+    if not terms:
+        return []
+    today = timezone.localdate()
+    return _candidate_days(almanac_calendar(today, today + timedelta(days=89)), terms)[:5]
+
+
 def _interpret_user_prompt(session: DivinationSession) -> str:
     fortune = session.fortune
+    candidates = _interpret_candidates(session)
+    calendar_context = json.dumps(candidates, ensure_ascii=False)
     return f"""
 籤系：{session.fortune_set.name}
 使用者問題：{session.question}
@@ -235,6 +246,8 @@ def _interpret_user_prompt(session: DivinationSession) -> str:
 籤詩典故：{fortune.story}
 一般解釋：{fortune.general_meaning}
 對應主題解釋：{_category_meaning(session)}
+農民曆候選資料（lunar-python 1.4.9，未命中事項或無適合日期時為空）：{calendar_context}
+日期由系統依農民曆另行列出，你可依候選資料解釋宜忌與問題的關係，但不可自行輸出任何具體日期或推算日期；資料空白時不得推薦日期。
 
 請依據以上資料，以繁體中文與 Markdown 格式詳盡解籤。籤詩整體含意簡短帶過，主要逐句分析籤詩與使用者問題的關係，並針對問題解籤，資料不足之處不要臆測。不另設籤詩整體含意、當前狀況分析或應注意事項的章節。請使用下列 Markdown 二級標題，以段落或條列整理內容：
 ## 籤詩與問題的關聯
@@ -368,7 +381,7 @@ class _PrewarmJob:
 
 
 def _prewarm_signature(session: DivinationSession) -> tuple:
-    return (session.fortune_id, session.question, tuple(session.categories or []), session.category)
+    return (session.fortune_id, session.question, tuple(session.categories or []), session.category, timezone.localdate())
 
 
 def _pool() -> ThreadPoolExecutor:
@@ -478,6 +491,12 @@ def interpret_session(session_uuid: str, request_data: dict | None = None) -> Di
         else:
             user_prompt = _interpret_user_prompt(session)
             content = _chat([{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}])
+        if re.search(r"\d{4}\s*[-/.年]\s*\d{1,2}\s*[-/.月]\s*\d{1,2}", content):
+            raise DomainError("AI_RESPONSE_INVALID", "AI 回應包含未經驗證的日期，請稍後再試", 502)
+        candidates = _interpret_candidates(session)
+        if candidates:
+            lines = [f'{day["date"]}（農曆{day["lunar_date"]}；宜{ "、".join(day["matched_terms"]) }）' for day in candidates]
+            content += "\n\n## 農民曆適合日期\n\n" + "\n".join(f"- {line}" for line in lines)
     except Exception:
         # Release the claim so a subsequent retry isn't stuck in "interpreting" forever.
         DivinationSession.objects.filter(pk=session.pk, status="interpreting").update(
