@@ -77,6 +77,10 @@ def test_companion_name_is_consistent_in_config_and_prompts():
     character = build_config().character_config
     assert character.conf_name == character.character_name == "小奉"
     assert "小奉" in PERSONA_PROMPT and "小奉" in SECURITY_RULES
+    assert "松山奉天宮" in PERSONA_PROMPT and "松山奉天宮" in SECURITY_RULES
+    assert "02-2727-9765" in PERSONA_PROMPT and "福德街221巷12號" in PERSONA_PROMPT
+    assert "不是廟公" in PERSONA_PROMPT and "查籤／查農民曆" in PERSONA_PROMPT
+    assert "只做解籤" not in SECURITY_RULES and "不協助與解籤無關" not in SECURITY_RULES
     assert character.conf_uid == "zh_jinhe_01"
 
 
