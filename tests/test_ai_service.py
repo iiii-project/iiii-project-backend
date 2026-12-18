@@ -17,6 +17,12 @@ from apps.divinations.services import DomainError
 from apps.fortunes.models import Fortune, FortuneSet
 
 
+@pytest.fixture(autouse=True)
+def mock_topic_classification(monkeypatch):
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+    monkeypatch.setattr("apps.ai_service.services._classify_almanac_topics", detect_almanac_topics)
+
+
 class FakeResponse:
     def __init__(self, content="ok"):
         self.content = content

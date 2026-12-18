@@ -105,6 +105,7 @@ def test_fortune_import_requires_admin():
 
 @pytest.mark.django_db
 def test_full_flow_through_http_endpoints_including_chat(monkeypatch):
+    monkeypatch.setattr("apps.ai_service.services._classify_almanac_topics", lambda question: [])
     fortune_set = FortuneSet.objects.get(code="SIXTY_JIAZI")
     Fortune.objects.create(fortune_set=fortune_set, number=15, poem="籤詩")
     client = APIClient()

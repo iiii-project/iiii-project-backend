@@ -11,6 +11,12 @@ from apps.divinations.models import DivinationSession
 URL = "/api/v1/almanac/guidance/"
 
 
+@pytest.fixture(autouse=True)
+def mock_topic_classification(monkeypatch):
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+    monkeypatch.setattr("apps.ai_service.services._classify_almanac_topics", detect_almanac_topics)
+
+
 @pytest.mark.django_db
 def test_standalone_guidance_fuzzy_match_and_default_dates(monkeypatch):
     calls = []

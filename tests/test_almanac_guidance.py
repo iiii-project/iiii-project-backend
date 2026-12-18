@@ -10,6 +10,20 @@ from apps.divinations.models import DivinationSession
 from apps.fortunes.models import Fortune, FortuneSet
 
 
+@pytest.fixture(autouse=True)
+def mock_topic_classification(monkeypatch):
+    from apps.ai_service.almanac_terms import detect_almanac_topics
+    from apps.ai_service.services import _candidate_days
+    def classify(question):
+        if question == "我想詢問這件事的時機":
+            return [{"topic": "測試事項", "keywords": [], "terms": ["測試"]}]
+        return detect_almanac_topics(question)
+    def candidates(days, terms):
+        return days if terms == ["測試"] else _candidate_days(days, terms)
+    monkeypatch.setattr("apps.ai_service.services._classify_almanac_topics", classify)
+    monkeypatch.setattr("apps.ai_service.services._candidate_days", candidates)
+
+
 @pytest.fixture
 def completed_session(db):
     fortune_set = FortuneSet.objects.get(code="SIXTY_JIAZI")
