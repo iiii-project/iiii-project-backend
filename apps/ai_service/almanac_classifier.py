@@ -12,7 +12,7 @@ from .almanac_terms import ALMANAC_TOPICS
 _MODEL_DIR = Path(os.environ.get("ALMANAC_MODEL_DIR", "/app/models/almanac"))
 _LOCK = threading.Lock()
 _EXTRA = {
-    "動土修造": ["請師傅粉刷房子的牆壁", "重新翻新房屋", "請人修理家裡的房子", "拆除牆壁進行施工"],
+    "動土修造": ["請師傅粉刷房子的牆壁", "重新翻新房屋", "請人修理家裡的房子", "拆除牆壁進行施工", "浴室拆掉重新施工"],
     "出行遠行": ["搭飛機去國外度假", "安排出國旅行"],
 }
 _NEGATIVE = [
