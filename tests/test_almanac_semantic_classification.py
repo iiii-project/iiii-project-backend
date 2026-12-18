@@ -1,4 +1,5 @@
-import json
+import os
+from pathlib import Path
 
 import pytest
 from rest_framework.test import APIClient
@@ -7,50 +8,62 @@ from apps.ai_service.services import _classify_almanac_topics
 from config.exceptions import DomainError
 
 
-@pytest.mark.parametrize("response", ["not json", '{}', '{"topics":["不存在的類別"]}', '{"topics":"動土修造"}'])
-def test_semantic_classifier_rejects_invalid_response(monkeypatch, response):
-    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: response)
+@pytest.fixture
+def real_model():
+    path = Path(os.environ.get("ALMANAC_MODEL_DIR", "/app/models/almanac"))
+    if not (path / "model.onnx").exists():
+        pytest.skip("Set ALMANAC_MODEL_DIR to the pinned ONNX model directory")
+
+
+@pytest.mark.parametrize(("question", "expected"), [
+    ("家裡的牆重新刷漆請師傅來", ["動土修造"]),
+    ("想跟男朋友共組家庭舉辦儀式", ["結婚嫁娶"]),
+    ("我準備將所有家具運往新的住處", ["搬家入宅"]),
+    ("何時開始營業迎接顧客", ["開市開業"]),
+    ("安排飛往日本度假", ["出行遠行"]),
+    ("我要把頭髮剪短", ["理髮整容"]),
+    ("買新房子什麼時候好", ["簽約交易"]),
+    ("明天會下雨嗎", []),
+    ("最近財運怎麼樣", []),
+    ("我跟男友感情不順怎麼辦", []),
+    ("老闆對我不滿意怎麼辦", []),
+    ("不打算結婚", []),
+    ("我想搬家和結婚", ["搬家入宅", "結婚嫁娶"]),
+])
+def test_real_model_unseen_paraphrases_and_negatives(real_model, question, expected, monkeypatch):
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda *args: pytest.fail("classifier called chat"))
+    assert [item["topic"] for item in _classify_almanac_topics(question)] == expected
+
+
+def test_classifier_failure_is_not_misreported_as_no_match(monkeypatch):
+    def fail(question):
+        raise OSError("model missing")
+    monkeypatch.setattr("apps.ai_service.services.classify_almanac_topics", fail)
     with pytest.raises(DomainError) as error:
-        _classify_almanac_topics("想把家裡的牆重新刷漆")
-    assert error.value.default_code == "AI_RESPONSE_INVALID"
-
-
-def test_semantic_classifier_allows_only_canonical_categories(monkeypatch):
-    calls = []
-    def fake(messages):
-        calls.append(messages)
-        return '```json\n{"topics":["動土修造","動土修造"]}\n```'
-    monkeypatch.setattr("apps.ai_service.services._chat", fake)
-    result = _classify_almanac_topics("家裡的牆要重新刷漆")
-    assert [item["topic"] for item in result] == ["動土修造"]
-    assert result[0]["terms"] == ["動土", "修造", "豎柱", "上梁"]
-    assert json.loads(calls[0][1]["content"])["question"] == "家裡的牆要重新刷漆"
+        _classify_almanac_topics("想要搬家")
+    assert error.value.default_code == "ALMANAC_CLASSIFIER_UNAVAILABLE"
 
 
 @pytest.mark.django_db
-def test_semantic_classification_filters_renovation_days(monkeypatch):
-    calls = []
-    def fake(messages):
-        calls.append(messages)
-        context = json.loads(messages[1]["content"])
-        if "categories" in context:
-            return '{"topics":["動土修造"]}'
-        day = context["calendar_days"][0]
-        return json.dumps({"summary": "可安排修造。", "recommendations": [{"date": day["date"], "reason": "宜修造。"}]}, ensure_ascii=False)
-    monkeypatch.setattr("apps.ai_service.services._chat", fake)
-    response = APIClient().post("/api/v1/almanac/guidance/", {"question": "房子牆面想重新刷漆，何時請師傅來做好？"}, format="json")
+def test_semantic_classification_filters_renovation_days(real_model, monkeypatch):
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda *args: pytest.fail("unexpected chat call"))
+    response = APIClient().post("/api/v1/almanac/guidance/", {"question": "家裡的牆重新刷漆請師傅來"}, format="json")
     assert response.status_code == 200
     data = response.json()["data"]
     assert [topic["topic"] for topic in data["matched_topics"]] == ["動土修造"]
-    context = json.loads(calls[1][1]["content"])
     terms = data["matched_topics"][0]["terms"]
-    assert all(any(term in day["yi"] for term in terms) and not any(term in day["ji"] for term in terms) for day in context["calendar_days"])
-    assert data["recommendations"][0]["date"] in {day["date"] for day in context["calendar_days"]}
+    days = {day["date"]: day for day in data["almanac_days"]}
+    assert data["recommendations"]
+    for recommendation in data["recommendations"]:
+        day = days[recommendation["date"]]
+        assert any(term in day["yi"] for term in terms)
+        assert not any(term in day["ji"] for term in terms)
+
 
 
 @pytest.mark.django_db
-def test_unrelated_question_has_no_recommendations(monkeypatch):
-    monkeypatch.setattr("apps.ai_service.services._chat", lambda messages: '{"topics":[]}')
+def test_unrelated_question_has_no_recommendations(real_model, monkeypatch):
+    monkeypatch.setattr("apps.ai_service.services._chat", lambda *args: pytest.fail("unexpected chat call"))
     response = APIClient().post("/api/v1/almanac/guidance/", {"question": "明天會下雨嗎？"}, format="json")
     assert response.status_code == 200
     assert response.json()["data"]["matched_topics"] == []

@@ -32,6 +32,7 @@ dependencies = [
     "pysbd>=0.3.4",
     "langdetect>=1.0.9",
     "lunar-python==1.4.9",
+    "tokenizers==0.23.1",
 ]
 
 [dependency-groups]
